@@ -12,11 +12,19 @@ class CalculatorLogic {
     return result;
   }
 
-  /// Evaluates simple math expressions safely.
-  /// Supports +, -, ×, ÷, %, and n!
+  /// Computes termial (n?), sum from 1 to n (e.g. 10? = 55).
+  static BigInt termial(int n) {
+    if (n < 0) throw ArgumentError('Termial not defined for negative numbers');
+    BigInt sum = BigInt.zero;
+    for (int i = 1; i <= n; i++) {
+      sum += BigInt.from(i);
+    }
+    return sum;
+  }
+
+  /// Evaluates math expressions securely, supporting +, -, ×, ÷, %, n!, and n?
   static String evaluate(String expression) {
     try {
-      // Clean up expression symbols
       String cleanExpr = expression
           .replaceAll('×', '*')
           .replaceAll('÷', '/')
@@ -24,28 +32,18 @@ class CalculatorLogic {
 
       if (cleanExpr.isEmpty) return '0';
 
-      // Handle factorial '!'
-      if (cleanExpr.endsWith('!')) {
-        final numStr = cleanExpr.substring(0, cleanExpr.length - 1);
-        final n = int.tryParse(numStr);
-        if (n != null && n >= 0 && n <= 200) {
-          return factorial(n).toString();
-        } else {
-          return 'Error';
-        }
-      }
+      // Pre-process factorials (!) and termials (?) in the expression
+      cleanExpr = _processFactorialsAndTermials(cleanExpr);
 
       // Handle percentage '%'
       if (cleanExpr.endsWith('%')) {
         final numStr = cleanExpr.substring(0, cleanExpr.length - 1);
         final val = double.tryParse(numStr);
         if (val != null) {
-          final res = val / 100.0;
-          return _formatResult(res);
+          return _formatResult(val / 100.0);
         }
       }
 
-      // Basic arithmetic evaluation using a simple parser or double evaluation
       final result = _evalSimple(cleanExpr);
       return _formatResult(result);
     } catch (e) {
@@ -53,17 +51,30 @@ class CalculatorLogic {
     }
   }
 
+  static String _processFactorialsAndTermials(String expr) {
+    // Replace patterns like numbers followed by ! or ? with their evaluated BigInt values
+    // e.g. 12! -> 479001600, 4! -> 24, 10? -> 55
+    
+    // Process factorials (!)
+    final factorialRegex = RegExp(r'(\d+)!');
+    expr = expr.replaceAllMapped(factorialRegex, (match) {
+      final n = int.parse(match.group(1)!);
+      return factorial(n).toString();
+    });
+
+    // Process termials (?)
+    final termialRegex = RegExp(r'(\d+)\?');
+    expr = expr.replaceAllMapped(termialRegex, (match) {
+      final n = int.parse(match.group(1)!);
+      return termial(n).toString();
+    });
+
+    return expr;
+  }
+
   static double _evalSimple(String expr) {
-    // Replace division by zero check or use basic expression evaluation
-    // For robust implementation without external heavy parser, we evaluate using basic precedence
-    try {
-      // Evaluate using dart compilation via Expando or simple tokenizer if needed,
-      // but since Dart doesn't have eval(), we implement a lightweight recursive descent parser.
-      final parser = _ExpressionParser(expr);
-      return parser.parse();
-    } catch (e) {
-      throw FormatException('Invalid expression');
-    }
+    final parser = _ExpressionParser(expr);
+    return parser.parse();
   }
 
   static String _formatResult(double val) {
@@ -71,12 +82,10 @@ class CalculatorLogic {
     if (val == val.roundToDouble() && val.abs() < 1e15) {
       return val.toInt().toString();
     }
-    // Limit decimal precision
     return val.toStringAsPrecision(10).replaceAll(RegExp(r'\.?0+$'), '');
   }
 }
 
-/// Lightweight recursive descent expression parser for calculator
 class _ExpressionParser {
   final String _text;
   int _pos = 0;
@@ -149,7 +158,6 @@ class _ExpressionParser {
       return value;
     }
 
-    // Parse number
     int start = _pos;
     while (_pos < _text.length &&
         ((_text[_pos].codeUnitAt(0) >= 48 && _text[_pos].codeUnitAt(0) <= 57) ||

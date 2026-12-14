@@ -68,23 +68,50 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     });
   }
 
-  Widget _buildButton(String label, {Color? color, Color? textColor}) {
+  Widget _buildSciFiButton(String label, {Color? bgCol, Color? textCol}) {
     return Expanded(
       child: Padding(
-        padding: const EdgeInsets.all(6.0),
-        child: ElevatedButton(
-          onPressed: () => _onButtonPressed(label),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: color ?? const Color(0xFF2C2C2C),
-            foregroundColor: textColor ?? Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+        padding: const EdgeInsets.all(5.0),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () => _onButtonPressed(label),
+            borderRadius: BorderRadius.circular(8),
+            splashColor: Colors.redAccent.withOpacity(0.4),
+            child: Container(
+              decoration: BoxDecoration(
+                color: bgCol ?? const Color(0xFF1A0002),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: bgCol != null ? Colors.redAccent : const Color(0xFF50000A),
+                  width: 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.red.withOpacity(0.15),
+                    blurRadius: 4,
+                    spreadRadius: 1,
+                  ),
+                ],
+              ),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(vertical: 18),
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: textCol ?? Colors.red[100],
+                  fontFamily: 'monospace',
+                  shadows: [
+                    Shadow(
+                      color: Colors.redAccent.withOpacity(0.8),
+                      blurRadius: 6,
+                    ),
+                  ],
+                ),
+              ),
             ),
-            padding: const EdgeInsets.symmetric(vertical: 20),
-          ),
-          child: Text(
-            label,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
           ),
         ),
       ),
@@ -94,15 +121,73 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: const Color(0xFF050001),
       body: SafeArea(
         child: Column(
           children: [
-            // Display Area
+            // Sci-Fi HUD Header Bar
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0A0003),
+                border: Border(bottom: BorderSide(color: Colors.red[900]!, width: 1)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 10,
+                        height: 10,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFFF1744),
+                          shape: BoxShape.circle,
+                          boxShadow: [BoxShadow(color: Colors.red, blurRadius: 8)],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'SYS.RUBIX // HUD v0.1',
+                        style: TextStyle(
+                          color: Colors.red[400],
+                          fontFamily: 'monospace',
+                          fontSize: 12,
+                          letterSpacing: 1.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    'SECURE CORE',
+                    style: TextStyle(
+                      color: Colors.red[700],
+                      fontFamily: 'monospace',
+                      fontSize: 10,
+                      letterSpacing: 2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Display Area (HUD Screen)
             Expanded(
               flex: 2,
               child: Container(
-                padding: const EdgeInsets.all(24),
+                margin: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0D0002),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.red[800]!, width: 1.5),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.red[900]!.withOpacity(0.3),
+                      blurRadius: 12,
+                      spreadRadius: 2,
+                    ),
+                  ],
+                ),
                 alignment: Alignment.bottomRight,
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.end,
@@ -113,7 +198,11 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                       reverse: true,
                       child: Text(
                         _input.isEmpty ? '0' : _input,
-                        style: const TextStyle(fontSize: 32, color: Colors.white70),
+                        style: TextStyle(
+                          fontSize: 28,
+                          color: Colors.red[300],
+                          fontFamily: 'monospace',
+                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -122,10 +211,17 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                       reverse: true,
                       child: Text(
                         _output,
-                        style: const TextStyle(
-                          fontSize: 56,
+                        style: TextStyle(
+                          fontSize: 52,
                           fontWeight: FontWeight.bold,
-                          color: Colors.white,
+                          color: Colors.red[500],
+                          fontFamily: 'monospace',
+                          shadows: [
+                            Shadow(
+                              color: Colors.redAccent.withOpacity(0.9),
+                              blurRadius: 12,
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -133,72 +229,74 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                 ),
               ),
             ),
-            // Keypad Area
+            // Keypad Area (Sci-Fi Game Menu Panel)
             Expanded(
               flex: 4,
               child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: const BoxDecoration(
-                  color: Color(0xFF1E1E1E),
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF080002),
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                  border: Border(top: BorderSide(color: Colors.red[900]!, width: 2)),
                 ),
                 child: Column(
                   children: [
                     Expanded(
                       child: Row(
                         children: [
-                          _buildButton('C', color: const Color(0xFFE53935)),
-                          _buildButton('(', color: const Color(0xFF424242)),
-                          _buildButton(')', color: const Color(0xFF424242)),
-                          _buildButton('÷', color: const Color(0xFFFF9800)),
+                          _buildSciFiButton('C', bgCol: const Color(0xFF3B0005), textCol: Colors.redAccent),
+                          _buildSciFiButton('(', bgCol: const Color(0xFF1F0004)),
+                          _buildSciFiButton(')', bgCol: const Color(0xFF1F0004)),
+                          _buildSciFiButton('÷', bgCol: const Color(0xFF2E0007), textCol: Colors.redAccent),
                         ],
                       ),
                     ),
                     Expanded(
                       child: Row(
                         children: [
-                          _buildButton('7'),
-                          _buildButton('8'),
-                          _buildButton('9'),
-                          _buildButton('×', color: const Color(0xFFFF9800)),
+                          _buildSciFiButton('7'),
+                          _buildSciFiButton('8'),
+                          _buildSciFiButton('9'),
+                          _buildSciFiButton('×', bgCol: const Color(0xFF2E0007), textCol: Colors.redAccent),
                         ],
                       ),
                     ),
                     Expanded(
                       child: Row(
                         children: [
-                          _buildButton('4'),
-                          _buildButton('5'),
-                          _buildButton('6'),
-                          _buildButton('-', color: const Color(0xFFFF9800)),
+                          _buildSciFiButton('4'),
+                          _buildSciFiButton('5'),
+                          _buildSciFiButton('6'),
+                          _buildSciFiButton('-', bgCol: const Color(0xFF2E0007), textCol: Colors.redAccent),
                         ],
                       ),
                     ),
                     Expanded(
                       child: Row(
                         children: [
-                          _buildButton('1'),
-                          _buildButton('2'),
-                          _buildButton('3'),
-                          _buildButton('+', color: const Color(0xFFFF9800)),
+                          _buildSciFiButton('1'),
+                          _buildSciFiButton('2'),
+                          _buildSciFiButton('3'),
+                          _buildSciFiButton('+', bgCol: const Color(0xFF2E0007), textCol: Colors.redAccent),
                         ],
                       ),
                     ),
                     Expanded(
                       child: Row(
                         children: [
-                          _buildButton('0'),
-                          _buildButton('.'),
-                          _buildButton('!'),
-                          _buildButton('⌫', color: const Color(0xFF424242)),
+                          _buildSciFiButton('0'),
+                          _buildSciFiButton('.'),
+                          _buildSciFiButton('!'),
+                          _buildSciFiButton('?', bgCol: const Color(0xFF1F0004), textCol: Colors.redAccent), // Termial n?
                         ],
                       ),
                     ),
                     Expanded(
                       child: Row(
                         children: [
-                          _buildButton('%', color: const Color(0xFF424242)),
-                          _buildButton('=', color: const Color(0xFFE53935)),
+                          _buildSciFiButton('%', bgCol: const Color(0xFF1F0004)),
+                          _buildSciFiButton('⌫', bgCol: const Color(0xFF1F0004)),
+                          _buildSciFiButton('=', bgCol: const Color(0xFF5A000A), textCol: Colors.white),
                         ],
                       ),
                     ),
