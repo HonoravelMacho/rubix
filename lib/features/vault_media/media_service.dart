@@ -188,16 +188,9 @@ class MediaService {
       return _decryptedCache[fileId]!;
     }
 
-    final ciphertext = await _storageService.readEncryptedBlob(fileId, sessionKey);
-    final decrypted = await compute(_decryptInBackground, {'ciphertext': ciphertext, 'key': sessionKey});
+    final decrypted = await _storageService.readEncryptedBlob(fileId, sessionKey);
     _decryptedCache[fileId] = decrypted;
     return decrypted;
-  }
-
-  static Uint8List _decryptInBackground(Map<String, dynamic> params) {
-    final Uint8List ciphertext = params['ciphertext'];
-    final Uint8List key = params['key'];
-    return EncryptionService.decryptBytes(ciphertext, key);
   }
 
   Future<void> _saveAllMedia(List<MediaItem> items, Uint8List sessionKey) async {

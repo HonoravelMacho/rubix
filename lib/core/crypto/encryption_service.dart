@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:encrypt/encrypt.dart' as enc;
 import 'package:pointycastle/export.dart' as pc;
 
@@ -28,8 +29,7 @@ class EncryptionService {
     return secureRandom.nextBytes(length);
   }
 
-  /// Encrypts plaintext bytes using AES-256-GCM with the derived key.
-  /// Returns combined [salt (16b) + iv (12b) + ciphertext].
+  /// Synchronous AES-256-GCM encryption.
   static Uint8List encryptBytes(Uint8List plaintext, Uint8List key) {
     final iv = enc.IV(generateIv(12));
     final encKey = enc.Key(key);
@@ -44,7 +44,7 @@ class EncryptionService {
     return result;
   }
 
-  /// Decrypts ciphertext bytes using AES-256-GCM with the derived key.
+  /// Synchronous AES-256-GCM decryption.
   static Uint8List decryptBytes(Uint8List ciphertextWithIv, Uint8List key) {
     if (ciphertextWithIv.length < 12) {
       throw ArgumentError('Ciphertext too short');
@@ -58,6 +58,26 @@ class EncryptionService {
 
     final decrypted = bCrypt.decryptBytes(enc.Encrypted(actualCiphertext), iv: iv);
     return Uint8List.fromList(decrypted);
+  }
+
+  /// High-performance asynchronous background isolate encryption.
+  /// Never blocks the UI thread or freezes animations.
+  static Future<Uint8List> encryptBytesAsync(Uint8List plaintext, Uint8List key) {
+    return compute(_encryptWorker, {'plaintext': plaintext, 'key': key});
+  }
+
+  /// High-performance asynchronous background isolate decryption.
+  /// Never blocks the UI thread or freezes animations.
+  static Future<Uint8List> decryptBytesAsync(Uint8List ciphertext, Uint8List key) {
+    return compute(_decryptWorker, {'ciphertext': ciphertext, 'key': key});
+  }
+
+  static Uint8List _encryptWorker(Map<String, dynamic> params) {
+    return encryptBytes(params['plaintext'] as Uint8List, params['key'] as Uint8List);
+  }
+
+  static Uint8List _decryptWorker(Map<String, dynamic> params) {
+    return decryptBytes(params['ciphertext'] as Uint8List, params['key'] as Uint8List);
   }
 
   /// Convenience method to encrypt string data.

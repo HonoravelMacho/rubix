@@ -279,10 +279,6 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
 
     try {
       final decryptedBytes = await _mediaService.decryptMediaBytes(item.fileId, widget.sessionKey);
-      final tempDir = await getTemporaryDirectory();
-      final tempFile = File('${tempDir.path}/${item.id}_${item.name}');
-      await tempFile.writeAsBytes(decryptedBytes);
-
       setState(() => _isProcessing = false);
 
       if (!mounted) return;
@@ -290,33 +286,24 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
       if (widget.mediaType == MediaType.image) {
         showDialog(
           context: context,
-          builder: (context) => Dialog(
-            backgroundColor: Colors.black,
-            child: Stack(
-              children: [
-                Center(
-                  child: InteractiveViewer(
-                    child: Image.file(tempFile),
-                  ),
-                ),
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: IconButton(
-                    icon: const Icon(Icons.close, color: Colors.redAccent, size: 30),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          builder: (context) => _FullscreenImageViewer(bytes: decryptedBytes, title: item.name),
         );
       } else if (widget.mediaType == MediaType.video) {
+        final tempDir = await getTemporaryDirectory();
+        final tempFile = File('${tempDir.path}/${item.id}_${item.name}');
+        await tempFile.writeAsBytes(decryptedBytes);
+
+        if (!mounted) return;
         showDialog(
           context: context,
           builder: (context) => _VideoPlayerDialog(file: tempFile, title: item.name),
         );
       } else if (widget.mediaType == MediaType.audio) {
+        final tempDir = await getTemporaryDirectory();
+        final tempFile = File('${tempDir.path}/${item.id}_${item.name}');
+        await tempFile.writeAsBytes(decryptedBytes);
+
+        if (!mounted) return;
         showDialog(
           context: context,
           builder: (context) => _AudioPlayerDialog(file: tempFile, title: item.name),
@@ -347,7 +334,7 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
 
     return Stack(
       children: [
-        ColoredBox(
+        Container(
           color: const Color(0xFF121212),
           child: Column(
             children: [
@@ -507,15 +494,22 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
                   side: const BorderSide(color: Color(0xFFFF1744), width: 1.5),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(24.0),
+                  padding: const EdgeInsets.all(28.0),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const CircularProgressIndicator(color: Color(0xFFFF1744)),
-                      const SizedBox(height: 20),
+                      const SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 4,
+                          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF1744)),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
                       Text(
                         _processingMessage,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontFamily: 'monospace', fontSize: 13),
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontFamily: 'monospace', fontSize: 13, letterSpacing: 1.2),
                       ),
                     ],
                   ),
@@ -524,6 +518,56 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _FullscreenImageViewer extends StatelessWidget {
+  final Uint8List bytes;
+  final String title;
+
+  const _FullscreenImageViewer({Key? key, required this.bytes, required this.title}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog.fullscreen(
+      backgroundColor: Colors.black,
+      child: Stack(
+        children: [
+          Center(
+            child: InteractiveViewer(
+              minScale: 0.5,
+              maxScale: 5.0,
+              child: Image.memory(
+                bytes,
+                fit: BoxFit.contain,
+              ),
+            ),
+          ),
+          Positioned(
+            top: 40,
+            left: 16,
+            right: 16,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 16, fontFamily: 'monospace', fontWeight: FontWeight.bold),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white, size: 30),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

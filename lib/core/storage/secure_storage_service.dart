@@ -25,7 +25,7 @@ class SecureStorageService {
     final fileId = '${_uuid.v4()}.$extension.enc';
     final file = File('${dir.path}/$fileId');
 
-    final encryptedBytes = EncryptionService.encryptBytes(plaintextBytes, sessionKey);
+    final encryptedBytes = await EncryptionService.encryptBytesAsync(plaintextBytes, sessionKey);
     await file.writeAsBytes(encryptedBytes);
     return fileId;
   }
@@ -38,7 +38,7 @@ class SecureStorageService {
       throw FileSystemException('Encrypted file not found', file.path);
     }
     final encryptedBytes = await file.readAsBytes();
-    return EncryptionService.decryptBytes(encryptedBytes, sessionKey);
+    return await EncryptionService.decryptBytesAsync(encryptedBytes, sessionKey);
   }
 
   /// Deletes an encrypted file blob.
