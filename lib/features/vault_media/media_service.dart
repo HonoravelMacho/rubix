@@ -14,6 +14,7 @@ class MediaItem {
   String name;
   final MediaType type;
   final int createdAt;
+  String folderName;
 
   MediaItem({
     required this.id,
@@ -21,6 +22,7 @@ class MediaItem {
     required this.name,
     required this.type,
     required this.createdAt,
+    this.folderName = 'General',
   });
 
   Map<String, dynamic> toJson() => {
@@ -29,6 +31,7 @@ class MediaItem {
         'name': name,
         'type': type.index,
         'createdAt': createdAt,
+        'folderName': folderName,
       };
 
   factory MediaItem.fromJson(Map<String, dynamic> json) => MediaItem(
@@ -37,12 +40,16 @@ class MediaItem {
         name: json['name'],
         type: MediaType.values[json['type']],
         createdAt: json['createdAt'],
+        folderName: json['folderName'] ?? 'General',
       );
 }
 
 class MediaService {
   final SecureStorageService _storageService = SecureStorageService();
   final Uuid _uuid = Uuid();
+
+  // In-memory cache for lightning-fast subsequent opens (0 lag)
+  static final Map<String, Uint8List> _decryptedCache = {};
 
   Future<List<MediaItem>> getMediaItems(Uint8List sessionKey) async {
     final jsonStr = await _storageService.readMetadata(sessionKey);
@@ -60,7 +67,7 @@ class MediaService {
     return [];
   }
 
-  Future<void> addMedia(Uint8List bytes, String fileName, MediaType type, Uint8List sessionKey, {String? originalPath}) async {
+  Future<void> addMedia(Uint8List bytes, String fileName, MediaType type, Uint8List sessionKey, {String? originalPath, String folderName = 'General'}) async {
     final extension = fileName.split('.').last;
     final fileId = await _storageService.saveEncryptedBlob(bytes, sessionKey, extension);
     
@@ -71,11 +78,12 @@ class MediaService {
       name: fileName,
       type: type,
       createdAt: DateTime.now().millisecondsSinceEpoch,
+      folderName: folderName,
     ));
 
     await _saveAllMedia(items, sessionKey);
 
-    // True private vault: delete original public file if path provided
+    // True private vault: delete original public file
     if (originalPath != null) {
       try {
         final origFile = File(originalPath);
@@ -95,7 +103,17 @@ class MediaService {
     }
   }
 
+  Future<void> moveMediaToFolder(String id, String newFolder, Uint8List sessionKey) async {
+    final items = await getMediaItems(sessionKey);
+    final index = items.indexWhere((m) => m.id == id);
+    if (index >= 0) {
+      items[index].folderName = newFolder;
+      await _saveAllMedia(items, sessionKey);
+    }
+  }
+
   Future<void> deleteMedia(String id, String fileId, Uint8List sessionKey) async {
+    _decryptedCache.remove(fileId);
     await _storageService.deleteEncryptedBlob(fileId);
     final items = await getMediaItems(sessionKey);
     items.removeWhere((m) => m.id == id);
@@ -103,9 +121,14 @@ class MediaService {
   }
 
   Future<Uint8List> decryptMediaBytes(String fileId, Uint8List sessionKey) async {
+    if (_decryptedCache.containsKey(fileId)) {
+      return _decryptedCache[fileId]!;
+    }
+
     final ciphertext = await _storageService.readEncryptedBlob(fileId, sessionKey);
-    // Offload decryption to background isolate to eliminate UI lag
-    return await compute(_decryptInBackground, {'ciphertext': ciphertext, 'key': sessionKey});
+    final decrypted = await compute(_decryptInBackground, {'ciphertext': ciphertext, 'key': sessionKey});
+    _decryptedCache[fileId] = decrypted;
+    return decrypted;
   }
 
   static Uint8List _decryptInBackground(Map<String, dynamic> params) {
