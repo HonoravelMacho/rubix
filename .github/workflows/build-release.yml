@@ -51,6 +51,5 @@ jobs:
           body: 'Automated release of Rubix Android app v0.0.5 (Vault Folders, Zero Lag Decryption, True Private Gallery Wiping).'
           draft: false
           prerelease: false
-          overwrite: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
