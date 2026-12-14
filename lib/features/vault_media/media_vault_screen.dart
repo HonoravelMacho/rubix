@@ -169,6 +169,19 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
               },
             ),
             ListTile(
+              leading: const Icon(Icons.file_download, color: Colors.greenAccent),
+              title: const Text('Export / Restore to Device', style: TextStyle(color: Colors.white)),
+              onTap: () async {
+                Navigator.pop(context);
+                final path = await _mediaService.exportMedia(item.fileId, item.name, widget.sessionKey);
+                if (mounted && path != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Restored to: $path')),
+                  );
+                }
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.delete, color: Colors.redAccent),
               title: const Text('Delete', style: TextStyle(color: Colors.redAccent)),
               onTap: () {

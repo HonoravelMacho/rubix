@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/storage/secure_storage_service.dart';
 import '../../core/crypto/encryption_service.dart';
@@ -47,6 +49,7 @@ class MediaItem {
 class MediaService {
   final SecureStorageService _storageService = SecureStorageService();
   final Uuid _uuid = Uuid();
+  static const MethodChannel _platformChannel = MethodChannel('com.rubix.vault/media');
 
   // In-memory cache for lightning-fast subsequent opens (0 lag)
   static final Map<String, Uint8List> _decryptedCache = {};
@@ -83,15 +86,42 @@ class MediaService {
 
     await _saveAllMedia(items, sessionKey);
 
-    // True private vault: delete original public file
+    // True private vault: securely wipe from public gallery / MediaStore / storage
     if (originalPath != null) {
       try {
-        final origFile = File(originalPath);
-        if (await origFile.exists()) {
-          await origFile.delete();
-        }
-      } catch (_) {}
+        await _platformChannel.invokeMethod('deleteFromGallery', {'path': originalPath});
+      } catch (_) {
+        try {
+          final file = File(originalPath);
+          if (await file.exists()) {
+            await file.delete();
+          }
+        } catch (_) {}
+      }
     }
+  }
+
+  Future<String?> exportMedia(String fileId, String fileName, Uint8List sessionKey) async {
+    final bytes = await decryptMediaBytes(fileId, sessionKey);
+    Directory? extDir;
+    try {
+      extDir = Directory('/storage/emulated/0/Download');
+      if (!await extDir.exists()) {
+        extDir = await getExternalStorageDirectory();
+      }
+    } catch (_) {
+      extDir = await getApplicationDocumentsDirectory();
+    }
+
+    if (extDir != null) {
+      if (!await extDir.exists()) {
+        await extDir.create(recursive: true);
+      }
+      final exportedFile = File('${extDir.path}/Rubix_Restored_$fileName');
+      await exportedFile.writeAsBytes(bytes);
+      return exportedFile.path;
+    }
+    return null;
   }
 
   Future<void> renameMedia(String id, String newName, Uint8List sessionKey) async {

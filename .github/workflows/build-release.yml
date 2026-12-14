@@ -46,9 +46,9 @@ jobs:
         uses: softprops/action-gh-release@v1
         with:
           files: build/app/outputs/flutter-apk/app-release.apk
-          tag_name: v0.0.5
-          name: Rubix Release v0.0.5
-          body: 'Automated release of Rubix Android app v0.0.5 (Vault Folders, Zero Lag Decryption, True Private Gallery Wiping).'
+          tag_name: v0.0.6
+          name: Rubix Release v0.0.6
+          body: 'Automated release of Rubix Android app v0.0.6 (Export/Restore, MediaStore Gallery Deletion, Zero-Lag Decryption Cache).'
           draft: false
           prerelease: false
         env:
