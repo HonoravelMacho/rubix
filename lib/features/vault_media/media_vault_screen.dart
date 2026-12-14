@@ -52,7 +52,7 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
         if (pickedFile != null) {
           final bytes = await pickedFile.readAsBytes();
           setState(() => _isLoading = true);
-          await _mediaService.addMedia(bytes, pickedFile.name, MediaType.image, widget.sessionKey);
+          await _mediaService.addMedia(bytes, pickedFile.name, MediaType.image, widget.sessionKey, originalPath: pickedFile.path);
           await _loadMedia();
         }
       } else if (widget.mediaType == MediaType.video) {
@@ -61,7 +61,7 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
         if (pickedFile != null) {
           final bytes = await pickedFile.readAsBytes();
           setState(() => _isLoading = true);
-          await _mediaService.addMedia(bytes, pickedFile.name, MediaType.video, widget.sessionKey);
+          await _mediaService.addMedia(bytes, pickedFile.name, MediaType.video, widget.sessionKey, originalPath: pickedFile.path);
           await _loadMedia();
         }
       } else {
@@ -75,7 +75,7 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
           }
           if (bytes != null) {
             setState(() => _isLoading = true);
-            await _mediaService.addMedia(bytes, file.name, MediaType.audio, widget.sessionKey);
+            await _mediaService.addMedia(bytes, file.name, MediaType.audio, widget.sessionKey, originalPath: file.path);
             await _loadMedia();
           }
         }
@@ -83,6 +83,43 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
     } finally {
       VaultAuthController.isExternalIntentActive = false;
     }
+  }
+
+  void _showRenameDialog(MediaItem item) {
+    final controller = TextEditingController(text: item.name);
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF1E1E1E),
+        title: const Text('Rename Item', style: TextStyle(color: Colors.white)),
+        content: TextField(
+          controller: controller,
+          style: const TextStyle(color: Colors.white),
+          decoration: const InputDecoration(
+            enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
+            focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFFF1744))),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel', style: TextStyle(color: Colors.white70)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF5A000A)),
+            onPressed: () async {
+              final newName = controller.text.trim();
+              if (newName.isNotEmpty) {
+                await _mediaService.renameMedia(item.id, newName, widget.sessionKey);
+                Navigator.pop(context);
+                _loadMedia();
+              }
+            },
+            child: const Text('Save', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _viewItem(MediaItem item) async {
@@ -117,7 +154,6 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
         ),
       );
     } else if (widget.mediaType == MediaType.video) {
-      // Write to temp file for video playback
       final tempDir = await getTemporaryDirectory();
       final tempFile = File('${tempDir.path}/${item.id}_${item.name}');
       await tempFile.writeAsBytes(decryptedBytes);
@@ -129,7 +165,6 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
         builder: (context) => _VideoPlayerDialog(file: tempFile, title: item.name),
       );
     } else if (widget.mediaType == MediaType.audio) {
-      // Write to temp file for audio playback
       final tempDir = await getTemporaryDirectory();
       final tempFile = File('${tempDir.path}/${item.id}_${item.name}');
       await tempFile.writeAsBytes(decryptedBytes);
@@ -204,15 +239,29 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
                 final item = _items[index];
                 return GestureDetector(
                   onTap: () => _viewItem(item),
-                  onLongPress: () => _deleteItem(item.id, item.fileId),
+                  onLongPress: () => _showRenameDialog(item),
                   child: Container(
                     decoration: BoxDecoration(
                       color: const Color(0xFF1A0002),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: Colors.red[900]!, width: 1.5),
                     ),
-                    child: const Center(
-                      child: Icon(Icons.image, color: Colors.redAccent, size: 36),
+                    child: Stack(
+                      children: [
+                        const Center(child: Icon(Icons.image, color: Colors.redAccent, size: 36)),
+                        Positioned(
+                          bottom: 4,
+                          left: 4,
+                          right: 4,
+                          child: Text(
+                            item.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 10, color: Colors.white70, fontFamily: 'monospace'),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 );
@@ -240,9 +289,18 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
                       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontFamily: 'monospace'),
                     ),
                     onTap: () => _viewItem(item),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-                      onPressed: () => _deleteItem(item.id, item.fileId),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.edit_outlined, color: Colors.white70, size: 20),
+                          onPressed: () => _showRenameDialog(item),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+                          onPressed: () => _deleteItem(item.id, item.fileId),
+                        ),
+                      ],
                     ),
                   ),
                 );

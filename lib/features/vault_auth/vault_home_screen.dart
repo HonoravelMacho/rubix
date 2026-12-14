@@ -30,10 +30,10 @@ class _VaultHomeScreenState extends State<VaultHomeScreen> {
     }
 
     final screens = [
-      MediaVaultScreen(sessionKey: sessionKey, mediaType: MediaType.image),
-      MediaVaultScreen(sessionKey: sessionKey, mediaType: MediaType.video),
-      MediaVaultScreen(sessionKey: sessionKey, mediaType: MediaType.audio),
-      NotesVaultScreen(sessionKey: sessionKey),
+      MediaVaultScreen(key: const ValueKey('media_image'), sessionKey: sessionKey, mediaType: MediaType.image),
+      MediaVaultScreen(key: const ValueKey('media_video'), sessionKey: sessionKey, mediaType: MediaType.video),
+      MediaVaultScreen(key: const ValueKey('media_audio'), sessionKey: sessionKey, mediaType: MediaType.audio),
+      NotesVaultScreen(key: const ValueKey('notes_screen'), sessionKey: sessionKey),
     ];
 
     const titles = ['Images', 'Videos', 'Audios', 'Notes'];
