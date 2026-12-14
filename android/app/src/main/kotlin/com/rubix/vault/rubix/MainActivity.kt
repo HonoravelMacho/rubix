@@ -1,6 +1,8 @@
 package com.rubix.vault.rubix
 
+import android.app.RecoverableSecurityException
 import android.net.Uri
+import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -35,13 +37,19 @@ class MainActivity : FlutterActivity() {
         try {
             if (pathOrUri.startsWith("content://")) {
                 val uri = Uri.parse(pathOrUri)
-                val rows = contentResolver.delete(uri, null, null)
-                deleted = rows > 0
-            }
-            val file = File(pathOrUri)
-            if (file.exists()) {
-                if (file.delete()) {
-                    deleted = true
+                try {
+                    val rows = contentResolver.delete(uri, null, null)
+                    deleted = rows > 0
+                } catch (securityEx: SecurityException) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && securityEx is RecoverableSecurityException) {
+                        // On Android 10+, intent request can be sent if needed, but for now we catch it gracefully
+                        securityEx.printStackTrace()
+                    }
+                }
+            } else {
+                val file = File(pathOrUri)
+                if (file.exists()) {
+                    deleted = file.delete()
                 }
             }
         } catch (e: Exception) {

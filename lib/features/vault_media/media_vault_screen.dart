@@ -269,6 +269,12 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
     if (!mounted) return;
 
     if (widget.mediaType == MediaType.image) {
+      final tempDir = await getTemporaryDirectory();
+      final tempFile = File('${tempDir.path}/${item.id}_${item.name}');
+      await tempFile.writeAsBytes(decryptedBytes);
+
+      if (!mounted) return;
+
       showDialog(
         context: context,
         builder: (context) => Dialog(
@@ -277,7 +283,7 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
             children: [
               Center(
                 child: InteractiveViewer(
-                  child: Image.memory(decryptedBytes),
+                  child: Image.file(tempFile),
                 ),
               ),
               Positioned(
