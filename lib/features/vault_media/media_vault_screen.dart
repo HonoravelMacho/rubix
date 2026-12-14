@@ -41,14 +41,16 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
     final typeItems = allItems.where((item) => item.type == widget.mediaType).toList();
     final persistentFolders = await _mediaService.getFolders(widget.sessionKey);
 
-    setState(() {
-      _allTypeItems = typeItems;
-      _folders = persistentFolders;
-      if (!_folders.contains(_selectedFolder)) {
-        _selectedFolder = 'General';
-      }
-      _isLoading = false;
-    });
+    if (mounted) {
+      setState(() {
+        _allTypeItems = typeItems;
+        _folders = persistentFolders;
+        if (!_folders.contains(_selectedFolder)) {
+          _selectedFolder = 'General';
+        }
+        _isLoading = false;
+      });
+    }
   }
 
   List<MediaItem> get _filteredItems {
@@ -257,18 +259,41 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
   }
 
   Future<void> _viewItem(MediaItem item) async {
-    setState(() => _isLoading = true);
-    final decryptedBytes = await _mediaService.decryptMediaBytes(item.fileId, widget.sessionKey);
-    setState(() => _isLoading = false);
+    // Show Sci-Fi Red Loading Dialog with progress feedback
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const AlertDialog(
+        backgroundColor: Color(0xFF0D0002),
+        content: Row(
+          children: [
+            CircularProgressIndicator(color: Color(0xFFFF1744)),
+            SizedBox(width: 24),
+            Text('DECRYPTING PAYLOAD...', style: TextStyle(color: Colors.redAccent, fontFamily: 'monospace')),
+          ],
+        ),
+      ),
+    );
 
-    if (!mounted) return;
+    try {
+      final decryptedBytes = await _mediaService.decryptMediaBytes(item.fileId, widget.sessionKey);
+      final tempDir = await getTemporaryDirectory();
+      final tempFile = File('${tempDir.path}/${item.id}_${item.name}');
+      await tempFile.writeAsBytes(decryptedBytes);
 
-    // Use OpenFilex to open instantly with native system viewer / media player
-    final tempDir = await getTemporaryDirectory();
-    final tempFile = File('${tempDir.path}/${item.id}_${item.name}');
-    await tempFile.writeAsBytes(decryptedBytes);
+      if (mounted) {
+        Navigator.pop(context); // Dismiss loading dialog
+      }
 
-    await OpenFilex.open(tempFile.path);
+      await OpenFilex.open(tempFile.path);
+    } catch (e) {
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error opening file: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _deleteItem(String id, String fileId) async {
@@ -284,9 +309,9 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
 
     final items = _filteredItems;
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Column(
+    return ColoredBox(
+      color: const Color(0xFF121212),
+      child: Column(
         children: [
           // Folder Bar / Chips
           Container(
@@ -431,12 +456,6 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
                       ),
           ),
         ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: const Color(0xFF5A000A),
-        foregroundColor: Colors.white,
-        child: const Icon(Icons.add),
-        onPressed: _importFile,
       ),
     );
   }
