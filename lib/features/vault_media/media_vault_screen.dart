@@ -1,6 +1,10 @@
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:video_player/video_player.dart';
+import 'package:audioplayers/audioplayers.dart';
 import 'media_service.dart';
 
 class MediaVaultScreen extends StatefulWidget {
@@ -44,11 +48,17 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
     if (widget.mediaType == MediaType.audio) fileType = FileType.audio;
 
     final result = await FilePicker.platform.pickFiles(type: fileType, withData: true);
-    if (result != null && result.files.single.bytes != null) {
+    if (result != null && result.files.single.path != null) {
       final file = result.files.single;
-      setState(() => _isLoading = true);
-      await _mediaService.addMedia(file.bytes!, file.name, widget.mediaType, widget.sessionKey);
-      await _loadMedia();
+      Uint8List? bytes = file.bytes;
+      if (bytes == null && file.path != null) {
+        bytes = await File(file.path!).readAsBytes();
+      }
+      if (bytes != null) {
+        setState(() => _isLoading = true);
+        await _mediaService.addMedia(bytes, file.name, widget.mediaType, widget.sessionKey);
+        await _loadMedia();
+      }
     }
   }
 
@@ -75,7 +85,7 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
                 top: 8,
                 right: 8,
                 child: IconButton(
-                  icon: const Icon(Icons.close, color: Colors.white, size: 30),
+                  icon: const Icon(Icons.close, color: Colors.redAccent, size: 30),
                   onPressed: () => Navigator.pop(context),
                 ),
               ),
@@ -83,24 +93,29 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
           ),
         ),
       );
-    } else {
-      // For video/audio, show info or playback dialog
+    } else if (widget.mediaType == MediaType.video) {
+      // Write to temp file for video playback
+      final tempDir = await getTemporaryDirectory();
+      final tempFile = File('${tempDir.path}/${item.id}_${item.name}');
+      await tempFile.writeAsBytes(decryptedBytes);
+
+      if (!mounted) return;
+
       showDialog(
         context: context,
-        builder: (context) => AlertDialog(
-          backgroundColor: const Color(0xFF1E1E1E),
-          title: Text(item.name, style: const TextStyle(color: Colors.white)),
-          content: Text(
-            'Secure ${widget.mediaType.name} loaded successfully (${decryptedBytes.length} bytes).',
-            style: const TextStyle(color: Colors.white70),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close', style: TextStyle(color: Color(0xFFE53935))),
-            ),
-          ],
-        ),
+        builder: (context) => _VideoPlayerDialog(file: tempFile, title: item.name),
+      );
+    } else if (widget.mediaType == MediaType.audio) {
+      // Write to temp file for audio playback
+      final tempDir = await getTemporaryDirectory();
+      final tempFile = File('${tempDir.path}/${item.id}_${item.name}');
+      await tempFile.writeAsBytes(decryptedBytes);
+
+      if (!mounted) return;
+
+      showDialog(
+        context: context,
+        builder: (context) => _AudioPlayerDialog(file: tempFile, title: item.name),
       );
     }
   }
@@ -113,7 +128,7 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator(color: Color(0xFFE53935)));
+      return const Center(child: CircularProgressIndicator(color: Color(0xFFFF1744)));
     }
 
     if (_items.isEmpty) {
@@ -128,16 +143,23 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
                       ? Icons.videocam_outlined
                       : Icons.audiotrack_outlined,
               size: 64,
-              color: Colors.white24,
+              color: Colors.red[900],
             ),
             const SizedBox(height: 16),
-            Text('No secure ${widget.mediaType.name}s imported.', style: const TextStyle(color: Colors.white60, fontSize: 16)),
+            Text(
+              'No secure ${widget.mediaType.name}s imported.',
+              style: TextStyle(color: Colors.red[300], fontSize: 16, fontFamily: 'monospace'),
+            ),
             const SizedBox(height: 24),
             ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE53935), foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF3B0005),
+                foregroundColor: Colors.redAccent,
+                side: const BorderSide(color: Colors.redAccent, width: 1),
+              ),
               onPressed: _importFile,
               icon: const Icon(Icons.add),
-              label: Text('Import ${widget.mediaType.name.toUpperCase()}'),
+              label: Text('IMPORT ${widget.mediaType.name.toUpperCase()}'),
             ),
           ],
         ),
@@ -162,11 +184,12 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
                   onLongPress: () => _deleteItem(item.id, item.fileId),
                   child: Container(
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1E1E1E),
-                      borderRadius: BorderRadius.circular(12),
+                      color: const Color(0xFF1A0002),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.red[900]!, width: 1.5),
                     ),
                     child: const Center(
-                      child: Icon(Icons.image, color: Colors.white54, size: 40),
+                      child: Icon(Icons.image, color: Colors.redAccent, size: 36),
                     ),
                   ),
                 );
@@ -178,15 +201,21 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
               itemBuilder: (context, index) {
                 final item = _items[index];
                 return Card(
-                  color: const Color(0xFF1E1E1E),
+                  color: const Color(0xFF1A0002),
                   margin: const EdgeInsets.only(bottom: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(color: Colors.red[900]!, width: 1),
+                  ),
                   child: ListTile(
                     leading: Icon(
                       widget.mediaType == MediaType.video ? Icons.videocam : Icons.audiotrack,
-                      color: const Color(0xFFE53935),
+                      color: const Color(0xFFFF1744),
                     ),
-                    title: Text(item.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    title: Text(
+                      item.name,
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontFamily: 'monospace'),
+                    ),
                     onTap: () => _viewItem(item),
                     trailing: IconButton(
                       icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
@@ -197,10 +226,145 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
               },
             ),
       floatingActionButton: FloatingActionButton(
-        backgroundColor: const Color(0xFFE53935),
-        child: const Icon(Icons.add, color: Colors.white),
+        backgroundColor: const Color(0xFF5A000A),
+        foregroundColor: Colors.white,
+        child: const Icon(Icons.add),
         onPressed: _importFile,
       ),
+    );
+  }
+}
+
+class _VideoPlayerDialog extends StatefulWidget {
+  final File file;
+  final String title;
+
+  const _VideoPlayerDialog({Key? key, required this.file, required this.title}) : super(key: key);
+
+  @override
+  State<_VideoPlayerDialog> createState() => _VideoPlayerDialogState();
+}
+
+class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
+  late VideoPlayerController _controller;
+  bool _isInitialized = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = VideoPlayerController.file(widget.file)
+      ..initialize().then((_) {
+        setState(() {
+          _isInitialized = true;
+          _controller.play();
+        });
+      });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF0D0002),
+      title: Text(widget.title, style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 16)),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 500, maxHeight: 400),
+        child: _isInitialized
+            ? AspectRatio(
+                aspectRatio: _controller.value.aspectRatio,
+                child: VideoPlayer(_controller),
+              )
+            : const Center(child: CircularProgressIndicator(color: Color(0xFFFF1744))),
+      ),
+      actions: [
+        IconButton(
+          icon: Icon(_controller.value.isPlaying ? Icons.pause : Icons.play_arrow, color: Colors.redAccent),
+          onPressed: () {
+            setState(() {
+              _controller.value.isPlaying ? _controller.pause() : _controller.play();
+            });
+          },
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close', style: TextStyle(color: Colors.redAccent)),
+        ),
+      ],
+    );
+  }
+}
+
+class _AudioPlayerDialog extends StatefulWidget {
+  final File file;
+  final String title;
+
+  const _AudioPlayerDialog({Key? key, required this.file, required this.title}) : super(key: key);
+
+  @override
+  State<_AudioPlayerDialog> createState() => _AudioPlayerDialogState();
+}
+
+class _AudioPlayerDialogState extends State<_AudioPlayerDialog> {
+  final AudioPlayer _audioPlayer = AudioPlayer();
+  bool _isPlaying = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _playAudio();
+  }
+
+  Future<void> _playAudio() async {
+    await _audioPlayer.play(DeviceFileSource(widget.file.path));
+    setState(() => _isPlaying = true);
+    _audioPlayer.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => _isPlaying = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _audioPlayer.stop();
+    _audioPlayer.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF0D0002),
+      title: Text(widget.title, style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 16)),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.audiotrack, size: 64, color: Color(0xFFFF1744)),
+          const SizedBox(height: 16),
+          Text(_isPlaying ? 'Playing Audio...' : 'Audio Paused', style: const TextStyle(color: Colors.white70)),
+        ],
+      ),
+      actions: [
+        IconButton(
+          icon: Icon(_isPlaying ? Icons.pause : Icons.play_arrow, color: Colors.redAccent),
+          onPressed: () async {
+            if (_isPlaying) {
+              await _audioPlayer.pause();
+              setState(() => _isPlaying = false);
+            } else {
+              await _audioPlayer.resume();
+              setState(() => _isPlaying = true);
+            }
+          },
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close', style: TextStyle(color: Colors.redAccent)),
+        ),
+      ],
     );
   }
 }
