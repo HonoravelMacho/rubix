@@ -70,10 +70,42 @@ class MediaService {
     return [];
   }
 
+  Future<List<String>> getFolders(Uint8List sessionKey) async {
+    final jsonStr = await _storageService.readMetadata(sessionKey);
+    if (jsonStr == null) return ['General'];
+    try {
+      final data = jsonDecode(jsonStr);
+      if (data is Map && data['folders'] is List) {
+        final list = (data['folders'] as List).map((f) => f.toString()).toList();
+        if (!list.contains('General')) list.insert(0, 'General');
+        return list;
+      }
+    } catch (_) {}
+    return ['General'];
+  }
+
+  Future<void> createFolder(String folderName, Uint8List sessionKey) async {
+    final folders = await getFolders(sessionKey);
+    if (!folders.contains(folderName)) {
+      folders.add(folderName);
+      final jsonStr = await _storageService.readMetadata(sessionKey);
+      Map<String, dynamic> rootData = {};
+      if (jsonStr != null) {
+        try {
+          rootData = jsonDecode(jsonStr);
+        } catch (_) {}
+      }
+      rootData['folders'] = folders;
+      await _storageService.saveMetadata(jsonEncode(rootData), sessionKey);
+    }
+  }
+
   Future<void> addMedia(Uint8List bytes, String fileName, MediaType type, Uint8List sessionKey, {String? originalPath, String folderName = 'General'}) async {
     final extension = fileName.split('.').last;
     final fileId = await _storageService.saveEncryptedBlob(bytes, sessionKey, extension);
     
+    await createFolder(folderName, sessionKey);
+
     final items = await getMediaItems(sessionKey);
     items.add(MediaItem(
       id: _uuid.v4(),
@@ -134,6 +166,7 @@ class MediaService {
   }
 
   Future<void> moveMediaToFolder(String id, String newFolder, Uint8List sessionKey) async {
+    await createFolder(newFolder, sessionKey);
     final items = await getMediaItems(sessionKey);
     final index = items.indexWhere((m) => m.id == id);
     if (index >= 0) {

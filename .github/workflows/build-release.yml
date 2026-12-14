@@ -46,9 +46,9 @@ jobs:
         uses: softprops/action-gh-release@v1
         with:
           files: build/app/outputs/flutter-apk/app-release.apk
-          tag_name: v0.0.7
-          name: Rubix Release v0.0.7
-          body: 'Automated release of Rubix Android app v0.0.7 (Temp-file media streaming/playback, Image.file fast decoding, MediaStore Gallery Deletion fix).'
+          tag_name: v0.0.8
+          name: Rubix Release v0.0.8
+          body: 'Automated release of Rubix Android app v0.0.8 (OpenFilex external native media players for ultra-fast viewing, persistent Vault folders, and MediaStore gallery deletion).'
           draft: false
           prerelease: false
         env:

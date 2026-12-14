@@ -4,8 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:video_player/video_player.dart';
-import 'package:audioplayers/audioplayers.dart';
+import 'package:open_filex/open_filex.dart';
 import 'media_service.dart';
 import '../vault_auth/vault_auth_controller.dart';
 
@@ -40,16 +39,11 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
     setState(() => _isLoading = true);
     final allItems = await _mediaService.getMediaItems(widget.sessionKey);
     final typeItems = allItems.where((item) => item.type == widget.mediaType).toList();
-    
-    // Extract unique folders
-    final folderSet = <String>{'General'};
-    for (var item in typeItems) {
-      folderSet.add(item.folderName);
-    }
+    final persistentFolders = await _mediaService.getFolders(widget.sessionKey);
 
     setState(() {
       _allTypeItems = typeItems;
-      _folders = folderSet.toList();
+      _folders = persistentFolders;
       if (!_folders.contains(_selectedFolder)) {
         _selectedFolder = 'General';
       }
@@ -127,14 +121,15 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF5A000A)),
-            onPressed: () {
+            onPressed: () async {
               final folderName = controller.text.trim();
-              if (folderName.isNotEmpty && !_folders.contains(folderName)) {
+              if (folderName.isNotEmpty) {
+                await _mediaService.createFolder(folderName, widget.sessionKey);
+                Navigator.pop(context);
+                await _loadMedia();
                 setState(() {
-                  _folders.add(folderName);
                   _selectedFolder = folderName;
                 });
-                Navigator.pop(context);
               }
             },
             child: const Text('Create', style: TextStyle(color: Colors.white)),
@@ -268,59 +263,12 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
 
     if (!mounted) return;
 
-    if (widget.mediaType == MediaType.image) {
-      final tempDir = await getTemporaryDirectory();
-      final tempFile = File('${tempDir.path}/${item.id}_${item.name}');
-      await tempFile.writeAsBytes(decryptedBytes);
+    // Use OpenFilex to open instantly with native system viewer / media player
+    final tempDir = await getTemporaryDirectory();
+    final tempFile = File('${tempDir.path}/${item.id}_${item.name}');
+    await tempFile.writeAsBytes(decryptedBytes);
 
-      if (!mounted) return;
-
-      showDialog(
-        context: context,
-        builder: (context) => Dialog(
-          backgroundColor: Colors.black,
-          child: Stack(
-            children: [
-              Center(
-                child: InteractiveViewer(
-                  child: Image.file(tempFile),
-                ),
-              ),
-              Positioned(
-                top: 8,
-                right: 8,
-                child: IconButton(
-                  icon: const Icon(Icons.close, color: Colors.redAccent, size: 30),
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    } else if (widget.mediaType == MediaType.video) {
-      final tempDir = await getTemporaryDirectory();
-      final tempFile = File('${tempDir.path}/${item.id}_${item.name}');
-      await tempFile.writeAsBytes(decryptedBytes);
-
-      if (!mounted) return;
-
-      showDialog(
-        context: context,
-        builder: (context) => _VideoPlayerDialog(file: tempFile, title: item.name),
-      );
-    } else if (widget.mediaType == MediaType.audio) {
-      final tempDir = await getTemporaryDirectory();
-      final tempFile = File('${tempDir.path}/${item.id}_${item.name}');
-      await tempFile.writeAsBytes(decryptedBytes);
-
-      if (!mounted) return;
-
-      showDialog(
-        context: context,
-        builder: (context) => _AudioPlayerDialog(file: tempFile, title: item.name),
-      );
-    }
+    await OpenFilex.open(tempFile.path);
   }
 
   Future<void> _deleteItem(String id, String fileId) async {
@@ -490,143 +438,6 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
         child: const Icon(Icons.add),
         onPressed: _importFile,
       ),
-    );
-  }
-}
-
-class _VideoPlayerDialog extends StatefulWidget {
-  final File file;
-  final String title;
-
-  const _VideoPlayerDialog({Key? key, required this.file, required this.title}) : super(key: key);
-
-  @override
-  State<_VideoPlayerDialog> createState() => _VideoPlayerDialogState();
-}
-
-class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
-  late VideoPlayerController _controller;
-  bool _isInitialized = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = VideoPlayerController.file(widget.file)
-      ..initialize().then((_) {
-        setState(() {
-          _isInitialized = true;
-          _controller.play();
-        });
-      });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: const Color(0xFF0D0002),
-      title: Text(widget.title, style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 16)),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 500, maxHeight: 400),
-        child: _isInitialized
-            ? AspectRatio(
-                aspectRatio: _controller.value.aspectRatio,
-                child: VideoPlayer(_controller),
-              )
-            : const Center(child: CircularProgressIndicator(color: Color(0xFFFF1744))),
-      ),
-      actions: [
-        IconButton(
-          icon: Icon(_controller.value.isPlaying ? Icons.pause : Icons.play_arrow, color: Colors.redAccent),
-          onPressed: () {
-            setState(() {
-              _controller.value.isPlaying ? _controller.pause() : _controller.play();
-            });
-          },
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close', style: TextStyle(color: Colors.redAccent)),
-        ),
-      ],
-    );
-  }
-}
-
-class _AudioPlayerDialog extends StatefulWidget {
-  final File file;
-  final String title;
-
-  const _AudioPlayerDialog({Key? key, required this.file, required this.title}) : super(key: key);
-
-  @override
-  State<_AudioPlayerDialog> createState() => _AudioPlayerDialogState();
-}
-
-class _AudioPlayerDialogState extends State<_AudioPlayerDialog> {
-  final AudioPlayer _audioPlayer = AudioPlayer();
-  bool _isPlaying = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _playAudio();
-  }
-
-  Future<void> _playAudio() async {
-    await _audioPlayer.play(DeviceFileSource(widget.file.path));
-    setState(() => _isPlaying = true);
-    _audioPlayer.onPlayerComplete.listen((_) {
-      if (mounted) setState(() => _isPlaying = false);
-    });
-  }
-
-  @override
-  void dispose() {
-    _audioPlayer.stop();
-    _audioPlayer.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    ListTile(
-      title: const Text('Sample Audio'),
-    );
-    return AlertDialog(
-      backgroundColor: const Color(0xFF0D0002),
-      title: Text(widget.title, style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 16)),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.audiotrack, size: 64, color: Color(0xFFFF1744)),
-          const SizedBox(height: 16),
-          Text(_isPlaying ? 'Playing Audio...' : 'Audio Paused', style: const TextStyle(color: Colors.white70)),
-        ],
-      ),
-      actions: [
-        IconButton(
-          icon: Icon(_isPlaying ? Icons.pause : Icons.play_arrow, color: Colors.redAccent),
-          onPressed: () async {
-            if (_isPlaying) {
-              await _audioPlayer.pause();
-              setState(() => _isPlaying = false);
-            } else {
-              await _audioPlayer.resume();
-              setState(() => _isPlaying = true);
-            }
-          },
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close', style: TextStyle(color: Colors.redAccent)),
-        ),
-      ],
     );
   }
 }
