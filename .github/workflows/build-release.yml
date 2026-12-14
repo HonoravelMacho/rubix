@@ -34,7 +34,7 @@ jobs:
         run: flutter test
 
       - name: Build Release APK
-        run: flutter build apk --release
+        run: flutter build apk --release || (echo "Retrying build after rate limit..." && sleep 15 && flutter build apk --release)
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
