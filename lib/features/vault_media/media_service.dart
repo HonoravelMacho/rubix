@@ -119,10 +119,14 @@ class MediaService {
     await _saveAllMedia(items, sessionKey);
 
     // True private vault: securely wipe from public gallery / MediaStore / storage
-    if (originalPath != null) {
-      try {
-        await _platformChannel.invokeMethod('deleteFromGallery', {'path': originalPath});
-      } catch (_) {
+    try {
+      await _platformChannel.invokeMethod('deleteFromGallery', {
+        'path': originalPath,
+        'fileName': fileName,
+        'isVideo': type == MediaType.video,
+      });
+    } catch (_) {
+      if (originalPath != null) {
         try {
           final file = File(originalPath);
           if (await file.exists()) {
