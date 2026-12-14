@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/crypto/encryption_service.dart';
 
 class VaultAuthController extends ChangeNotifier {
+  static bool isExternalIntentActive = false;
   static const String _keySalt = 'rubix_pin_salt';
   static const String _keyVerifier = 'rubix_pin_verifier';
   static const String _keyHasPin = 'rubix_has_pin';

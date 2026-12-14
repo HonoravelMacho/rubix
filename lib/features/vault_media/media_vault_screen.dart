@@ -2,10 +2,12 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'media_service.dart';
+import '../vault_auth/vault_auth_controller.dart';
 
 class MediaVaultScreen extends StatefulWidget {
   final Uint8List sessionKey;
@@ -42,23 +44,44 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
   }
 
   Future<void> _importFile() async {
-    FileType fileType = FileType.any;
-    if (widget.mediaType == MediaType.image) fileType = FileType.image;
-    if (widget.mediaType == MediaType.video) fileType = FileType.video;
-    if (widget.mediaType == MediaType.audio) fileType = FileType.audio;
-
-    final result = await FilePicker.platform.pickFiles(type: fileType, withData: true);
-    if (result != null && result.files.single.path != null) {
-      final file = result.files.single;
-      Uint8List? bytes = file.bytes;
-      if (bytes == null && file.path != null) {
-        bytes = await File(file.path!).readAsBytes();
+    VaultAuthController.isExternalIntentActive = true;
+    try {
+      if (widget.mediaType == MediaType.image) {
+        final picker = ImagePicker();
+        final pickedFile = await picker.pickImage(source: ImageSource.gallery);
+        if (pickedFile != null) {
+          final bytes = await pickedFile.readAsBytes();
+          setState(() => _isLoading = true);
+          await _mediaService.addMedia(bytes, pickedFile.name, MediaType.image, widget.sessionKey);
+          await _loadMedia();
+        }
+      } else if (widget.mediaType == MediaType.video) {
+        final picker = ImagePicker();
+        final pickedFile = await picker.pickVideo(source: ImageSource.gallery);
+        if (pickedFile != null) {
+          final bytes = await pickedFile.readAsBytes();
+          setState(() => _isLoading = true);
+          await _mediaService.addMedia(bytes, pickedFile.name, MediaType.video, widget.sessionKey);
+          await _loadMedia();
+        }
+      } else {
+        FileType fileType = FileType.audio;
+        final result = await FilePicker.platform.pickFiles(type: fileType, withData: true);
+        if (result != null && result.files.single.path != null) {
+          final file = result.files.single;
+          Uint8List? bytes = file.bytes;
+          if (bytes == null && file.path != null) {
+            bytes = await File(file.path!).readAsBytes();
+          }
+          if (bytes != null) {
+            setState(() => _isLoading = true);
+            await _mediaService.addMedia(bytes, file.name, MediaType.audio, widget.sessionKey);
+            await _loadMedia();
+          }
+        }
       }
-      if (bytes != null) {
-        setState(() => _isLoading = true);
-        await _mediaService.addMedia(bytes, file.name, widget.mediaType, widget.sessionKey);
-        await _loadMedia();
-      }
+    } finally {
+      VaultAuthController.isExternalIntentActive = false;
     }
   }
 

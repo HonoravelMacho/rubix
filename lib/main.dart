@@ -38,8 +38,8 @@ class _RubixAppState extends State<RubixApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
-      // Auto-lock on background or pause
+    if ((state == AppLifecycleState.paused || state == AppLifecycleState.inactive) && !VaultAuthController.isExternalIntentActive) {
+      // Auto-lock on background or pause, unless picking a file externally
       _authController.lockVault();
       if (_inVault) {
         setState(() => _inVault = false);
