@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:open_filex/open_filex.dart';
+import 'package:video_player/video_player.dart';
+import 'package:audioplayers/audioplayers.dart';
 import 'media_service.dart';
 import '../vault_auth/vault_auth_controller.dart';
 
@@ -28,6 +29,8 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
   List<String> _folders = ['General'];
   String _selectedFolder = 'General';
   bool _isLoading = true;
+  bool _isProcessing = false;
+  String _processingMessage = '';
 
   @override
   void initState() {
@@ -59,13 +62,17 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
 
   Future<void> _importFile() async {
     VaultAuthController.isExternalIntentActive = true;
+    setState(() {
+      _isProcessing = true;
+      _processingMessage = 'SECURING & ENCRYPTING MEDIA...';
+    });
+
     try {
       if (widget.mediaType == MediaType.image) {
         final picker = ImagePicker();
         final pickedFile = await picker.pickImage(source: ImageSource.gallery);
         if (pickedFile != null) {
           final bytes = await pickedFile.readAsBytes();
-          setState(() => _isLoading = true);
           await _mediaService.addMedia(bytes, pickedFile.name, MediaType.image, widget.sessionKey, originalPath: pickedFile.path, folderName: _selectedFolder);
           await _loadMedia();
         }
@@ -74,7 +81,6 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
         final pickedFile = await picker.pickVideo(source: ImageSource.gallery);
         if (pickedFile != null) {
           final bytes = await pickedFile.readAsBytes();
-          setState(() => _isLoading = true);
           await _mediaService.addMedia(bytes, pickedFile.name, MediaType.video, widget.sessionKey, originalPath: pickedFile.path, folderName: _selectedFolder);
           await _loadMedia();
         }
@@ -88,7 +94,6 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
             bytes = await File(file.path!).readAsBytes();
           }
           if (bytes != null) {
-            setState(() => _isLoading = true);
             await _mediaService.addMedia(bytes, file.name, MediaType.audio, widget.sessionKey, originalPath: file.path, folderName: _selectedFolder);
             await _loadMedia();
           }
@@ -96,6 +101,9 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
       }
     } finally {
       VaultAuthController.isExternalIntentActive = false;
+      if (mounted) {
+        setState(() => _isProcessing = false);
+      }
     }
   }
 
@@ -170,7 +178,12 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
               title: const Text('Export / Restore to Device', style: TextStyle(color: Colors.white)),
               onTap: () async {
                 Navigator.pop(context);
+                setState(() {
+                  _isProcessing = true;
+                  _processingMessage = 'EXPORTING FILE...';
+                });
                 final path = await _mediaService.exportMedia(item.fileId, item.name, widget.sessionKey);
+                setState(() => _isProcessing = false);
                 if (mounted && path != null) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text('Restored to: $path')),
@@ -259,21 +272,10 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
   }
 
   Future<void> _viewItem(MediaItem item) async {
-    // Show Sci-Fi Red Loading Dialog with progress feedback
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => const AlertDialog(
-        backgroundColor: Color(0xFF0D0002),
-        content: Row(
-          children: [
-            CircularProgressIndicator(color: Color(0xFFFF1744)),
-            SizedBox(width: 24),
-            Text('DECRYPTING PAYLOAD...', style: TextStyle(color: Colors.redAccent, fontFamily: 'monospace')),
-          ],
-        ),
-      ),
-    );
+    setState(() {
+      _isProcessing = true;
+      _processingMessage = 'DECRYPTING SECURE STREAM...';
+    });
 
     try {
       final decryptedBytes = await _mediaService.decryptMediaBytes(item.fileId, widget.sessionKey);
@@ -281,14 +283,48 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
       final tempFile = File('${tempDir.path}/${item.id}_${item.name}');
       await tempFile.writeAsBytes(decryptedBytes);
 
-      if (mounted) {
-        Navigator.pop(context); // Dismiss loading dialog
-      }
+      setState(() => _isProcessing = false);
 
-      await OpenFilex.open(tempFile.path);
+      if (!mounted) return;
+
+      if (widget.mediaType == MediaType.image) {
+        showDialog(
+          context: context,
+          builder: (context) => Dialog(
+            backgroundColor: Colors.black,
+            child: Stack(
+              children: [
+                Center(
+                  child: InteractiveViewer(
+                    child: Image.file(tempFile),
+                  ),
+                ),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: IconButton(
+                    icon: const Icon(Icons.close, color: Colors.redAccent, size: 30),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      } else if (widget.mediaType == MediaType.video) {
+        showDialog(
+          context: context,
+          builder: (context) => _VideoPlayerDialog(file: tempFile, title: item.name),
+        );
+      } else if (widget.mediaType == MediaType.audio) {
+        showDialog(
+          context: context,
+          builder: (context) => _AudioPlayerDialog(file: tempFile, title: item.name),
+        );
+      }
     } catch (e) {
+      setState(() => _isProcessing = false);
       if (mounted) {
-        Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Error opening file: $e')),
         );
@@ -309,154 +345,319 @@ class _MediaVaultScreenState extends State<MediaVaultScreen> {
 
     final items = _filteredItems;
 
-    return ColoredBox(
-      color: const Color(0xFF121212),
-      child: Column(
-        children: [
-          // Folder Bar / Chips
-          Container(
-            height: 56,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                ..._folders.map((folder) => Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                      child: ChoiceChip(
-                        label: Text(folder, style: TextStyle(color: _selectedFolder == folder ? Colors.white : Colors.red[300])),
-                        selected: _selectedFolder == folder,
-                        selectedColor: const Color(0xFF5A000A),
-                        backgroundColor: const Color(0xFF1A0002),
-                        side: BorderSide(color: _selectedFolder == folder ? Colors.redAccent : Colors.red[950]!),
-                        onSelected: (selected) {
-                          if (selected) setState(() => _selectedFolder = folder);
-                        },
-                      ),
-                    )),
-                ActionChip(
-                  avatar: const Icon(Icons.create_new_folder, color: Colors.redAccent, size: 18),
-                  label: const Text('New Folder', style: TextStyle(color: Colors.redAccent)),
-                  backgroundColor: const Color(0xFF1A0002),
-                  side: BorderSide(color: Colors.red[900]!),
-                  onPressed: _showCreateFolderDialog,
+    return Stack(
+      children: [
+        ColoredBox(
+          color: const Color(0xFF121212),
+          child: Column(
+            children: [
+              // Folder Bar / Chips
+              Container(
+                height: 56,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    ..._folders.map((folder) => Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                          child: ChoiceChip(
+                            label: Text(folder, style: TextStyle(color: _selectedFolder == folder ? Colors.white : Colors.red[300])),
+                            selected: _selectedFolder == folder,
+                            selectedColor: const Color(0xFF5A000A),
+                            backgroundColor: const Color(0xFF1A0002),
+                            side: BorderSide(color: _selectedFolder == folder ? Colors.redAccent : Colors.red[950]!),
+                            onSelected: (selected) {
+                              if (selected) setState(() => _selectedFolder = folder);
+                            },
+                          ),
+                        )),
+                    ActionChip(
+                      avatar: const Icon(Icons.create_new_folder, color: Colors.redAccent, size: 18),
+                      label: const Text('New Folder', style: TextStyle(color: Colors.redAccent)),
+                      backgroundColor: const Color(0xFF1A0002),
+                      side: BorderSide(color: Colors.red[900]!),
+                      onPressed: _showCreateFolderDialog,
+                    ),
+                  ],
                 ),
-              ],
+              ),
+              const Divider(color: Color(0xFF50000A), height: 1),
+              // Items Grid / List
+              Expanded(
+                child: items.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              widget.mediaType == MediaType.image
+                                  ? Icons.image_outlined
+                                  : widget.mediaType == MediaType.video
+                                      ? Icons.videocam_outlined
+                                      : Icons.audiotrack_outlined,
+                              size: 64,
+                              color: Colors.red[900],
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'No items in folder "$_selectedFolder".',
+                              style: TextStyle(color: Colors.red[300], fontSize: 16, fontFamily: 'monospace'),
+                            ),
+                            const SizedBox(height: 24),
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF3B0005),
+                                foregroundColor: Colors.redAccent,
+                                side: const BorderSide(color: Colors.redAccent, width: 1),
+                              ),
+                              onPressed: _importFile,
+                              icon: const Icon(Icons.add),
+                              label: Text('IMPORT ${widget.mediaType.name.toUpperCase()}'),
+                            ),
+                          ],
+                        ),
+                      )
+                    : widget.mediaType == MediaType.image
+                        ? GridView.builder(
+                            padding: const EdgeInsets.all(16),
+                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 3,
+                              crossAxisSpacing: 12,
+                              mainAxisSpacing: 12,
+                            ),
+                            itemCount: items.length,
+                            itemBuilder: (context, index) {
+                              final item = items[index];
+                              return GestureDetector(
+                                onTap: () => _viewItem(item),
+                                onLongPress: () => _showItemOptions(item),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF1A0002),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: Colors.red[900]!, width: 1.5),
+                                  ),
+                                  child: Stack(
+                                    children: [
+                                      const Center(child: Icon(Icons.image, color: Colors.redAccent, size: 36)),
+                                      Positioned(
+                                        bottom: 4,
+                                        left: 4,
+                                        right: 4,
+                                        child: Text(
+                                          item.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(fontSize: 10, color: Colors.white70, fontFamily: 'monospace'),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.all(16),
+                            itemCount: items.length,
+                            itemBuilder: (context, index) {
+                              final item = items[index];
+                              return Card(
+                                color: const Color(0xFF1A0002),
+                                margin: const EdgeInsets.only(bottom: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  side: BorderSide(color: Colors.red[900]!, width: 1),
+                                ),
+                                child: ListTile(
+                                  leading: Icon(
+                                    widget.mediaType == MediaType.video ? Icons.videocam : Icons.audiotrack,
+                                    color: const Color(0xFFFF1744),
+                                  ),
+                                  title: Text(
+                                    item.name,
+                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontFamily: 'monospace'),
+                                  ),
+                                  subtitle: Text(
+                                    'Folder: ${item.folderName}',
+                                    style: TextStyle(color: Colors.red[300], fontSize: 11, fontFamily: 'monospace'),
+                                  ),
+                                  onTap: () => _viewItem(item),
+                                  trailing: IconButton(
+                                    icon: const Icon(Icons.more_vert, color: Colors.white70),
+                                    onPressed: () => _showItemOptions(item),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+              ),
+            ],
+          ),
+        ),
+        if (_isProcessing)
+          Container(
+            color: Colors.black87,
+            child: Center(
+              child: Card(
+                color: const Color(0xFF1E1E1E),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: const BorderSide(color: Color(0xFFFF1744), width: 1.5),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const CircularProgressIndicator(color: Color(0xFFFF1744)),
+                      const SizedBox(height: 20),
+                      Text(
+                        _processingMessage,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontFamily: 'monospace', fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
-          const Divider(color: Color(0xFF50000A), height: 1),
-          // Items Grid / List
-          Expanded(
-            child: items.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          widget.mediaType == MediaType.image
-                              ? Icons.image_outlined
-                              : widget.mediaType == MediaType.video
-                                  ? Icons.videocam_outlined
-                                  : Icons.audiotrack_outlined,
-                          size: 64,
-                          color: Colors.red[900],
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'No items in folder "$_selectedFolder".',
-                          style: TextStyle(color: Colors.red[300], fontSize: 16, fontFamily: 'monospace'),
-                        ),
-                        const SizedBox(height: 24),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF3B0005),
-                            foregroundColor: Colors.redAccent,
-                            side: const BorderSide(color: Colors.redAccent, width: 1),
-                          ),
-                          onPressed: _importFile,
-                          icon: const Icon(Icons.add),
-                          label: Text('IMPORT ${widget.mediaType.name.toUpperCase()}'),
-                        ),
-                      ],
-                    ),
-                  )
-                : widget.mediaType == MediaType.image
-                    ? GridView.builder(
-                        padding: const EdgeInsets.all(16),
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                        ),
-                        itemCount: items.length,
-                        itemBuilder: (context, index) {
-                          final item = items[index];
-                          return GestureDetector(
-                            onTap: () => _viewItem(item),
-                            onLongPress: () => _showItemOptions(item),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF1A0002),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: Colors.red[900]!, width: 1.5),
-                              ),
-                              child: Stack(
-                                children: [
-                                  const Center(child: Icon(Icons.image, color: Colors.redAccent, size: 36)),
-                                  Positioned(
-                                    bottom: 4,
-                                    left: 4,
-                                    right: 4,
-                                    child: Text(
-                                      item.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(fontSize: 10, color: Colors.white70, fontFamily: 'monospace'),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.all(16),
-                        itemCount: items.length,
-                        itemBuilder: (context, index) {
-                          final item = items[index];
-                          return Card(
-                            color: const Color(0xFF1A0002),
-                            margin: const EdgeInsets.only(bottom: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              side: BorderSide(color: Colors.red[900]!, width: 1),
-                            ),
-                            child: ListTile(
-                              leading: Icon(
-                                widget.mediaType == MediaType.video ? Icons.videocam : Icons.audiotrack,
-                                color: const Color(0xFFFF1744),
-                              ),
-                              title: Text(
-                                item.name,
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontFamily: 'monospace'),
-                              ),
-                              subtitle: Text(
-                                'Folder: ${item.folderName}',
-                                style: TextStyle(color: Colors.red[300], fontSize: 11, fontFamily: 'monospace'),
-                              ),
-                              onTap: () => _viewItem(item),
-                              trailing: IconButton(
-                                icon: const Icon(Icons.more_vert, color: Colors.white70),
-                                onPressed: () => _showItemOptions(item),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-          ),
+      ],
+    );
+  }
+}
+
+class _VideoPlayerDialog extends StatefulWidget {
+  final File file;
+  final String title;
+
+  const _VideoPlayerDialog({Key? key, required this.file, required this.title}) : super(key: key);
+
+  @override
+  State<_VideoPlayerDialog> createState() => _VideoPlayerDialogState();
+}
+
+class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
+  late VideoPlayerController _controller;
+  bool _isInitialized = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = VideoPlayerController.file(widget.file)
+      ..initialize().then((_) {
+        setState(() {
+          _isInitialized = true;
+          _controller.play();
+        });
+      });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF0D0002),
+      title: Text(widget.title, style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 16)),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 500, maxHeight: 400),
+        child: _isInitialized
+            ? AspectRatio(
+                aspectRatio: _controller.value.aspectRatio,
+                child: VideoPlayer(_controller),
+              )
+            : const Center(child: CircularProgressIndicator(color: Color(0xFFFF1744))),
+      ),
+      actions: [
+        IconButton(
+          icon: Icon(_controller.value.isPlaying ? Icons.pause : Icons.play_arrow, color: Colors.redAccent),
+          onPressed: () {
+            setState(() {
+              _controller.value.isPlaying ? _controller.pause() : _controller.play();
+            });
+          },
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close', style: TextStyle(color: Colors.redAccent)),
+        ),
+      ],
+    );
+  }
+}
+
+class _AudioPlayerDialog extends StatefulWidget {
+  final File file;
+  final String title;
+
+  const _AudioPlayerDialog({Key? key, required this.file, required this.title}) : super(key: key);
+
+  @override
+  State<_AudioPlayerDialog> createState() => _AudioPlayerDialogState();
+}
+
+class _AudioPlayerDialogState extends State<_AudioPlayerDialog> {
+  final AudioPlayer _audioPlayer = AudioPlayer();
+  bool _isPlaying = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _playAudio();
+  }
+
+  Future<void> _playAudio() async {
+    await _audioPlayer.play(DeviceFileSource(widget.file.path));
+    setState(() => _isPlaying = true);
+    _audioPlayer.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => _isPlaying = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _audioPlayer.stop();
+    _audioPlayer.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF0D0002),
+      title: Text(widget.title, style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 16)),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.audiotrack, size: 64, color: Color(0xFFFF1744)),
+          const SizedBox(height: 16),
+          Text(_isPlaying ? 'Playing Audio...' : 'Audio Paused', style: const TextStyle(color: Colors.white70)),
         ],
       ),
+      actions: [
+        IconButton(
+          icon: Icon(_isPlaying ? Icons.pause : Icons.play_arrow, color: Colors.redAccent),
+          onPressed: () async {
+            if (_isPlaying) {
+              await _audioPlayer.pause();
+              setState(() => _isPlaying = false);
+            } else {
+              await _audioPlayer.resume();
+              setState(() => _isPlaying = true);
+            }
+          },
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close', style: TextStyle(color: Colors.redAccent)),
+        ),
+      ],
     );
   }
 }

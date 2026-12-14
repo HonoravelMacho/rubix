@@ -46,9 +46,9 @@ jobs:
         uses: softprops/action-gh-release@v1
         with:
           files: build/app/outputs/flutter-apk/app-release.apk
-          tag_name: v0.0.9
-          name: Rubix Release v0.0.9
-          body: 'Automated release of Rubix Android app v0.0.9 (Fixed gray screen bug on custom folders, added Sci-Fi Red decryption progress dialog feedback).'
+          tag_name: v0.0.10
+          name: Rubix Release v0.0.10
+          body: 'Automated release of Rubix Android app v0.0.10 (Fixed folder gray screen layout, added Sci-Fi Red loading progress overlay during import/decryption, and enhanced MediaStore deletion permission handling).'
           draft: false
           prerelease: false
         env:

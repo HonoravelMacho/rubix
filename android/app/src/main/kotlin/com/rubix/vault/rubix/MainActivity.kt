@@ -1,6 +1,8 @@
 package com.rubix.vault.rubix
 
+import android.app.Activity
 import android.app.RecoverableSecurityException
+import android.content.IntentSender
 import android.net.Uri
 import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
@@ -10,6 +12,8 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.rubix.vault/media"
+    private var pendingIntentSender: IntentSender? = null
+    private val DELETE_REQUEST_CODE = 1001
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -19,7 +23,17 @@ class MainActivity : FlutterActivity() {
                 if (pathOrUri != null) {
                     try {
                         val deleted = deleteMediaFile(pathOrUri)
-                        result.success(deleted)
+                        if (pendingIntentSender != null) {
+                            try {
+                                startIntentSenderForResult(pendingIntentSender, DELETE_REQUEST_CODE, null, 0, 0, 0)
+                                pendingIntentSender = null
+                                result.success(true)
+                            } catch (e: IntentSender.SendIntentException) {
+                                result.error("INTENT_FAILED", e.message, null)
+                            }
+                        } else {
+                            result.success(deleted)
+                        }
                     } catch (e: Exception) {
                         result.error("DELETE_FAILED", e.message, null)
                     }
@@ -42,7 +56,8 @@ class MainActivity : FlutterActivity() {
                     deleted = rows > 0
                 } catch (securityEx: SecurityException) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && securityEx is RecoverableSecurityException) {
-                        // On Android 10+, intent request can be sent if needed, but for now we catch it gracefully
+                        pendingIntentSender = securityEx.userAction.actionIntent.intentSender
+                    } else {
                         securityEx.printStackTrace()
                     }
                 }
